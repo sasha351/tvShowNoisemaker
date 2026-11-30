@@ -49,8 +49,9 @@ def test_numeric_order_and_no_downgrade():
     assert appupdate.pick_release(payload("v2.0.0"), current="2.1.0", asset=MAC_ARM) is None
 
 
-def test_ignores_release_without_our_zip_and_prereleases():
+def test_ignores_release_without_our_installer_and_prereleases():
     assert appupdate.pick_release(payload(name=appupdate.asset_name("darwin", "x86_64")), current="2.1.0", asset=MAC_ARM) is None
+    assert appupdate.pick_release(payload(tag="v2.4.4"), current="2.4.3", asset=appupdate.asset_name("darwin", "x86_64")) is None
     pre = payload()
     pre["prerelease"] = True
     assert appupdate.pick_release(pre, current="2.1.0", asset=MAC_ARM) is None

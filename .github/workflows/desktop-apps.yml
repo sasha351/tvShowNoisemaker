@@ -1,8 +1,8 @@
 name: Desktop apps
 
 # Pushing a vX.Y.Z tag (tools/release.sh does) builds the installers and publishes the GitHub
-# Release the installed apps update from: a .dmg per Mac CPU and a Setup.exe for Windows.
-# Each Mac CPU also gets a .zip of the app, the only thing 2.2.0's updater can install.
+# Release the installed apps update from: an Apple Silicon .dmg and a Windows Setup.exe.
+# The Mac also gets a .zip of the app, the only thing 2.2.0's updater can install.
 # Changes to the packaging are build-checked on any branch.
 on:
   push:
@@ -27,20 +27,8 @@ defaults:
 
 jobs:
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15        # Apple Silicon
-            arch: arm64
-            extras: dev,stft
-            pytest_args: ""
-          - runner: macos-15-intel  # Intel: librosa's llvmlite has no Intel-Mac wheels, skip its tests
-            arch: x86_64
-            extras: dev
-            pytest_args: -k "not stft_fallback"
-    name: macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    name: macOS arm64
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,8 +43,8 @@ jobs:
 
       - name: Tests
         run: |
-          python -m pip install --quiet -e ".[${{ matrix.extras }}]"
-          python -m pytest -q ${{ matrix.pytest_args }}
+          python -m pip install --quiet -e ".[dev,stft]"
+          python -m pytest -q
 
       - name: Build app and disk image
         run: PYTHON=python tools/build_macos_app.sh
@@ -71,7 +59,7 @@ jobs:
           kill "$pid" 2>/dev/null || true
           cat "$report"
           if grep -q MISSING "$report"; then exit 1; fi
-          file "dist/TV Show Noisemaker.app/Contents/MacOS/TV Show Noisemaker" | grep -q "${{ matrix.arch }}"
+          file "dist/TV Show Noisemaker.app/Contents/MacOS/TV Show Noisemaker" | grep -q arm64
 
       - name: Update path (copy app out of the dmg, swap bundle in place)
         run: |
@@ -99,13 +87,13 @@ jobs:
       - name: Legacy zip unpacks the way the 2.2.0 updater does it
         run: |
           out="$RUNNER_TEMP/legacy-zip"
-          ditto -x -k "dist/TV-Show-Noisemaker-macOS-${{ matrix.arch }}.zip" "$out"
+          ditto -x -k "dist/TV-Show-Noisemaker-macOS-arm64.zip" "$out"
           [[ -d "$out/TV Show Noisemaker.app/Contents/MacOS" ]]
           codesign --verify --deep --strict "$out/TV Show Noisemaker.app"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
+          name: macos-arm64
           path: |
             dist/*.dmg
             dist/*.zip

@@ -1,8 +1,8 @@
 """Updates for the packaged desktop apps, from GitHub Releases.
 
-Each release (built by ``.github/workflows/macos-app.yml``) carries one installer per platform:
+Each release (built by ``.github/workflows/desktop-apps.yml``) carries one installer per supported platform:
 
-* macOS: ``TV-Show-Noisemaker-macOS-<arm64|x86_64>.dmg``, a drag-to-Applications disk image.
+* Apple Silicon macOS: ``TV-Show-Noisemaker-macOS-arm64.dmg``, a drag-to-Applications disk image.
 * Windows: ``TV-Show-Noisemaker-Windows-x64-Setup.exe``, a per-user installer (no admin needed).
 
 The packaged app asks the Releases API for the newest ``vX.Y.Z`` release and downloads the

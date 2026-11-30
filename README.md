@@ -11,7 +11,6 @@ Every release has one installer per platform on the [latest release](https://git
 | Platform | File |
 |---|---|
 | Mac with Apple Silicon (M1 and later) | `TV-Show-Noisemaker-macOS-arm64.dmg` |
-| Mac with Intel | `TV-Show-Noisemaker-macOS-x86_64.dmg` |
 | Windows 10/11 (64-bit) | `TV-Show-Noisemaker-Windows-x64-Setup.exe` |
 
 GitHub also lists "Source code (zip/tar.gz)" on every release. You don't need those to install the app.
@@ -20,9 +19,7 @@ You don't need Python, Homebrew or git on either platform. ffmpeg, ffprobe and f
 
 ### Mac
 
-1. Download the `.dmg` for your Mac:
-   - `TV-Show-Noisemaker-macOS-arm64.dmg` for Apple Silicon (M1 and later)
-   - `TV-Show-Noisemaker-macOS-x86_64.dmg` for Intel
+1. Download `TV-Show-Noisemaker-macOS-arm64.dmg` for Apple Silicon (M1 and later). Intel Macs are supported through v2.4.3.
 2. Open the `.dmg` and drag **TV Show Noisemaker** onto **Applications**.
 3. The first time only: the app is not notarized by Apple, so macOS blocks it. Open it once, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the TV Show Noisemaker message. Or run this in Terminal:
 
@@ -53,7 +50,7 @@ It never updates in the middle of a batch. To skip the check, launch with `TVSN_
 
 On Mac, if the app is in a folder your user cannot write to, the update fails with a message in the activity feed. Move the app to `/Applications` (as an admin user) or `~/Applications`.
 
-Mac apps on 2.2.0 update from a `.zip`, so every Mac release also carries `TV-Show-Noisemaker-macOS-<arch>.zip` for them. 2.3.0 and later use the `.dmg`. Don't download the `.zip` to install; use the `.dmg`.
+Mac apps on 2.2.0 update from a `.zip`, so Apple Silicon releases also carry `TV-Show-Noisemaker-macOS-arm64.zip` for them. 2.3.0 and later use the `.dmg`. Don't download the `.zip` to install; use the `.dmg`.
 
 ## Install from source (CLI, development)
 
@@ -181,10 +178,10 @@ tools/release.sh 2.2.0
 The script runs the tests, sets `__version__` (the only place the version lives), commits, tags `v2.2.0` with the commit list as notes, and pushes. The tag starts the **Desktop apps** workflow (`.github/workflows/desktop-apps.yml`). The workflow:
 
 1. runs the tests,
-2. builds the Mac app for Apple Silicon and Intel (`tools/build_macos_app.sh`) and the Windows installer (`tools/build_windows_app.sh`, Inno Setup), all with PyInstaller,
+2. builds the Mac app for Apple Silicon (`tools/build_macos_app.sh`) and the Windows installer (`tools/build_windows_app.sh`, Inno Setup), all with PyInstaller,
 3. launches each build once as a smoke test,
 4. checks the update paths: on Mac it copies the app out of the `.dmg` and swaps it in place; on Windows it installs, upgrades over the running app, then uninstalls,
-5. publishes the GitHub Release with the three installers.
+5. publishes the GitHub Release with the two installers.
 
 Installed apps find the release on their next launch. Commits pushed to `main` without a tag are never shipped.
 
