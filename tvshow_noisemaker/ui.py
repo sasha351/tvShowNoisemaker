@@ -197,13 +197,47 @@ class CutStrip(_Ink):
     secondary grey while a time is still missing, and faint when the episode is skipped.
     """
 
-    HEIGHT = 16
+    HEIGHT = 30
     _BAR = 6
 
-    def __init__(self, master, surface: Color = CARD) -> None:
-        super().__init__(master, 200, self.HEIGHT, surface)
+    def __init__(self, master, surface: Color = CARD, on_change=None) -> None:
+        super().__init__(master, 200, self.HEIGHT, surface, takefocus=1, cursor="hand2")
+        self._on_change = on_change
+        self._selected = 0
+        self.bind("<Button-1>", self._press, add="+")
+        self.bind("<B1-Motion>", self._drag, add="+")
+        self.bind("<Left>", lambda event: self._nudge(-1), add="+")
+        self.bind("<Right>", lambda event: self._nudge(1), add="+")
         self._marks: Tuple[Optional[float], ...] = (None, None, None, None)
         self._skipped = False
+
+    def select(self, index: int) -> None:
+        self._selected = index
+        self.redraw()
+
+    def _press(self, event) -> None:
+        duration = self._marks[0]
+        if not duration or not self._on_change:
+            return
+        self.focus_set()
+        t = max(0, min(duration, event.x / max(1, self.winfo_width()) * duration))
+        markers = [(abs(value - t), i) for i, value in enumerate(self._marks[1:]) if value is not None]
+        if markers and self._marks[self._selected + 1] is not None:
+            self._selected = min(markers)[1]
+        self._drag(event)
+
+    def _drag(self, event) -> None:
+        duration = self._marks[0]
+        if duration and self._on_change:
+            t = max(0, min(duration, event.x / max(1, self.winfo_width()) * duration))
+            self._on_change(self._selected, min(int(duration), int(t + 0.5)))
+
+    def _nudge(self, amount: int) -> str:
+        duration = self._marks[0]
+        value = self._marks[self._selected + 1]
+        if duration and value is not None and self._on_change:
+            self._on_change(self._selected, max(0, min(int(duration), int(value + 0.5) + amount)))
+        return "break"
 
     def show(
         self, duration: Optional[float], intro_start: Optional[float], intro_end: Optional[float],
@@ -239,5 +273,7 @@ class CutStrip(_Ink):
         for a, b in spans:
             if b > a:
                 _round_rect(self, x(a), y0, x(b), y1, r, fill=kept, outline="")
-        for t in known:
-            self.create_line(x(t), 0, x(t), h, fill=self.c(TEXT_2), width=1)
+        for i, t in enumerate((i_start, i_end, o_start)):
+            if t is not None:
+                self.create_line(x(t), 2 * s, x(t), h - 2 * s,
+                                 fill=self.c(ACCENT if i == self._selected else TEXT_2), width=3 if i == self._selected else 2)

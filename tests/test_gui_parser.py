@@ -288,3 +288,38 @@ def test_the_encode_worker_exits_only_when_the_tk_thread_sends_stop():
     worker.join(timeout=5)
     assert not worker.is_alive()
     assert b.q.get(timeout=1) == (7, ("idle",))
+
+
+def test_approve_without_credits_keeps_the_rest_of_the_episode(tmp_path):
+    root, app = _started(tmp_path)
+    try:
+        app._handle(("plan", str(tmp_path), _plan(tmp_path, review=1)))
+        row = app.review_rows[0]
+        row.entries["intro_end"].delete(0, "end")
+        row.entries["intro_end"].insert(0, "0:31")
+        row.entries["outro_start"].delete(0, "end")
+        assert app._approve(row) is True
+        ep = app.encode_jobs.get_nowait()[1].episodes[0]
+        assert ep.outro_start == ep.duration
+        assert ep.encodable
+    finally:
+        app._end_batch()
+        root.destroy()
+
+
+def test_auto_skip_review_episodes_even_when_reviewing_every_episode(tmp_path):
+    root, app = _headless_app()
+    try:
+        app.src_folders = [str(tmp_path)]
+        app.dst.set(str(tmp_path / "out"))
+        app.review_all.set(True)
+        app.skip_review.set(True)
+        app._begin_batch(start_threads=False)
+        app._on_plan(str(tmp_path), _plan(tmp_path, now=1, review=1))
+        assert [row.episode.basename for row in app.review_rows] == ["n0.mp4"]
+        skipped = app.encode_jobs.get_nowait()[1].episodes
+        assert len(skipped) == 1 and skipped[0].basename == "r0.mp4"
+        assert skipped[0].confidence == "skip"
+    finally:
+        app._end_batch()
+        root.destroy()

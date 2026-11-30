@@ -24,10 +24,10 @@ def test_parse_time_rejects_garbage(text):
 
 
 def test_format_time_round_trips():
-    assert format_time(83.4) == "1:23.4"
-    assert format_time(0.0) == "0:00.0"
+    assert format_time(83.4) == "1:23"
+    assert format_time(0.0) == "0:00"
     assert format_time(None) == ""
-    assert parse_time(format_time(2650.25)) == pytest.approx(2650.3, abs=0.05)
+    assert parse_time(format_time(2650.25)) == pytest.approx(2650.0)
 
 
 def _ep(name="ep01.mp4", **kw):
@@ -47,22 +47,22 @@ def test_split_plan_sends_review_and_optionally_everything_to_the_panel():
 
 def test_review_row_round_trip_marks_manual_only_when_edited():
     row = ReviewRow.from_episode(_ep(confidence="review", flags=["credits matched 1 episode only"]))
-    assert (row.intro_start, row.intro_end, row.outro_start) == ("0:00.0", "0:30.0", "21:00.0")
+    assert (row.intro_start, row.intro_end, row.outro_start) == ("0:00", "0:30", "21:00")
     untouched = row.to_episode()
     assert (untouched.source, untouched.confidence, untouched.intro_end) == ("fingerprint", "high", 30.0)
     row.intro_end = "0:31.5"
     edited = row.to_episode()
-    assert (edited.source, edited.confidence, edited.intro_end, edited.outro_start) == ("manual", "high", 31.5, 1260.0)
+    assert (edited.source, edited.confidence, edited.intro_end, edited.outro_start) == ("manual", "high", 32, 1260.0)
     assert edited.flags == ["credits matched 1 episode only"]
 
 
 def test_review_row_untouched_field_keeps_original_precision():
-    # format_time rounds to 0.1s, so an untouched 30.037 displays as "0:30.0"; that must
+    # format_time rounds to whole seconds, so an untouched 30.037 displays as "0:30"; that must
     # not re-parse to 30.0 and get flagged as a manual edit that drops the fingerprint's precision.
     row = ReviewRow.from_episode(_ep(intro_end=30.037, outro_start=1260.0, source="fingerprint"))
     untouched = row.to_episode()
     assert (untouched.intro_end, untouched.source, untouched.confidence) == (30.037, "fingerprint", "high")
-    row.intro_end = "0:31.0"
+    row.intro_end = "0:31"
     edited = row.to_episode()
     assert (edited.intro_end, edited.source, edited.outro_start) == (31.0, "manual", 1260.0)
 
@@ -159,3 +159,8 @@ def test_queue_handler_emit_swallows_format_errors():
         handler.emit(record)  # "%d" % ("x",) raises TypeError inside self.format()
     handle_error.assert_called_once_with(record)
     assert q.empty()
+
+
+def test_review_time_display_uses_whole_seconds():
+    assert format_time(83.4) == '1:23'
+    assert format_time(59.8) == '1:00'

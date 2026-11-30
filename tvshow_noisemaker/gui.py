@@ -11,7 +11,7 @@ import threading
 import time
 import tkinter as tk
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
@@ -163,7 +163,7 @@ class App:
         self._folder_row_buttons: list[ctk.CTkButton] = []
         self._details_shown = False
         self._review_shown = False
-        self._dst, self._review_all = "", False
+        self._dst, self._review_all, self._skip_review = "", False, False
 
         frm = ctk.CTkFrame(root, fg_color="transparent", corner_radius=0)
         frm.pack(fill="both", expand=True, padx=ui.PAGE, pady=ui.PAGE)
@@ -321,6 +321,11 @@ class App:
             opts, text="Review every episode", variable=self.review_all, font=self.font["body"],
             checkbox_width=18, checkbox_height=18,
         ).pack(side="right")
+        self.skip_review = tk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            grid, text="Automatically skip episodes needing review", variable=self.skip_review,
+            font=self.font["body"], checkbox_width=18, checkbox_height=18,
+        ).grid(row=2, column=1, columnspan=2, sticky="w", pady=(ui.STACK, 0))
 
     def _on_format_change(self, *_args) -> None:
         lossless = self.output_format.get() in _LOSSLESS_FORMATS
@@ -522,9 +527,11 @@ class App:
                 frame, text=" · ".join(ep.flags), font=self.font["small"], text_color=ui.TEXT_2,
                 anchor="w", justify="left", wraplength=520, height=16,
             ).pack(fill="x")
-        row.strip = ui.CutStrip(frame)
+        row.strip = ui.CutStrip(frame, on_change=lambda i, t: self._set_mark(row, i, t))
         row.strip.pack(fill="x", pady=(ui.STACK, ui.STACK))
 
+        ctk.CTkLabel(frame, text="Drag a marker · select it and use ← / → for 1-second steps",
+                     font=self.font["small"], text_color=ui.MUTED, anchor="w").pack(fill="x")
         controls = ctk.CTkFrame(frame, fg_color="transparent", corner_radius=0)
         controls.pack(fill="x")
         for col, (name, label) in enumerate(_FIELDS):
@@ -534,10 +541,13 @@ class App:
             cell = ctk.CTkFrame(controls, fg_color="transparent", corner_radius=0)
             cell.grid(row=1, column=col, sticky="w", padx=(0, 16))
             entry = ctk.CTkEntry(
-                cell, width=84, height=28, font=self.font["mono"], placeholder_text="m:ss.s",
+                cell, width=84, height=28, font=self.font["mono"], placeholder_text="m:ss",
             )
             entry.insert(0, format_time(getattr(ep, name)))
             entry.pack(side="left")
+            entry.bind("<FocusIn>", lambda _e, i=col, r=row: r.strip.select(i), add="+")
+            entry.bind("<Up>", lambda _e, i=col, r=row: self._nudge_mark(r, i, 1))
+            entry.bind("<Down>", lambda _e, i=col, r=row: self._nudge_mark(r, i, -1))
             entry.bind("<KeyRelease>", lambda _e, r=row: self._refresh_strip(r), add="+")
             ui.IconButton(cell, "play", lambda n=name, r=row: self._preview(r, n), surface=ui.CARD).pack(
                 side="left", padx=(4, 0),
@@ -558,6 +568,22 @@ class App:
         if not self._review_shown:
             self.review_frame.pack(fill="x", pady=(ui.STACK, 0), before=self.activity)
             self._review_shown = True
+
+    def _nudge_mark(self, row: _Row, index: int, delta: int) -> str:
+        try:
+            value = parse_time(row.entries[_FIELDS[index][0]].get())
+        except ValueError:
+            value = 0
+        limit = int(row.episode.duration) if row.episode.duration else None
+        seconds = max(0, int(value + 0.5) + delta)
+        self._set_mark(row, index, min(seconds, limit) if limit is not None else seconds)
+        return "break"
+
+    def _set_mark(self, row: _Row, index: int, seconds: int) -> None:
+        entry = row.entries[_FIELDS[index][0]]
+        entry.delete(0, "end")
+        entry.insert(0, format_time(seconds))
+        self._refresh_strip(row)
 
     def _refresh_strip(self, row: _Row) -> None:
         """Redraw a row's cut strip from whatever its time fields hold right now."""
@@ -591,9 +617,11 @@ class App:
         except ValueError as exc:
             messagebox.showwarning("Bad time", str(exc))
             return False
+        if not review_row.skip and ep.outro_start is None:
+            ep.outro_start = ep.duration
         if not ep.encodable and not review_row.skip:
             messagebox.showwarning(
-                "Incomplete cut", "Fill in intro end and credits start (or tick Skip).",
+                "Incomplete cut", "Enter a valid intro end and credits start, or leave credits start blank to keep credits (or tick Skip).",
             )
             return False
         self._drop_row(row)
@@ -680,6 +708,7 @@ class App:
         self._enc_t0 = None
         self._dst = self.dst.get()
         self._review_all = bool(self.review_all.get())
+        self._skip_review = bool(self.skip_review.get())
         self._clear_review()
         self._log_clear()
         self._activity_clear()
@@ -847,8 +876,16 @@ class App:
 
     def _on_plan(self, folder: str, plan: Plan) -> None:
         name = Path(folder).name
+        skipped = []
+        if self._skip_review:
+            skipped = [replace(ep, confidence="skip", flags=["Automatically skipped: needs review", *ep.flags])
+                       for ep in plan.episodes if ep.confidence == "review"]
+            plan = replace(plan, episodes=[ep for ep in plan.episodes if ep.confidence != "review"])
         now, review = split_plan(plan, self._review_all)
-        self._activity_append(f"{name}: {len(now)} to encode, {len(review)} to review")
+        self._activity_append(
+            f"{name}: {len(now)} to encode, {len(review)} to review, {len(skipped)} automatically skipped"
+        )
+        now.extend(skipped)
         for ep in review:
             self._add_review_row(folder, ep)
         if now:

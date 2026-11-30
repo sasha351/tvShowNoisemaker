@@ -32,10 +32,8 @@ def parse_time(text: str) -> float:
 def format_time(seconds: Optional[float]) -> str:
     if seconds is None:
         return ""
-    # ponytail: nudge past exact x.x5 ties — Python's round()/`.1f` round half-to-even
-    # (e.g. 10.25 -> "10.2"), which drifts the round-trip past the GUI's 0.05s tolerance.
-    minutes, secs = divmod(round(seconds + 1e-9, 1), 60)
-    return f"{int(minutes)}:{secs:04.1f}"
+    minutes, secs = divmod(int(seconds + 0.5), 60)
+    return f"{minutes}:{secs:02d}"
 
 
 def split_plan(plan: Plan, review_all: bool) -> Tuple[List[EpisodePlan], List[EpisodePlan]]:
@@ -67,13 +65,13 @@ class ReviewRow:
             text = getattr(self, name).strip()
             original = getattr(self.episode, name)
             # A field is "edited" only if its text no longer matches the original's own
-            # display string — format_time's 0.1s rounding means an untouched value can
+            # display string — format_time's whole-second rounding means an untouched value can
             # re-parse a hair off the original float, which must not count as an edit.
             if text == format_time(original):
                 value = original
             else:
                 edited = True
-                value = parse_time(text) if text else None
+                value = int(parse_time(text) + 0.5) if text else None
             setattr(ep, name, value)
         ep.source = "manual" if edited else ep.source
         ep.confidence = "skip" if self.skip else "high"
