@@ -1,6 +1,6 @@
 # tvShowNoisemaker
 
-Version: 2.4.3
+Version: 2.4.4
 
 `tvshow-noisemaker` trims TV intros/outros from episode video files and exports tagged MP3s.
 
